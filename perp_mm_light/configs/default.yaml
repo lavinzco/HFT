@@ -1,0 +1,67 @@
+# 警告：本配置不含任何私钥或 API Secret；所有策略系数均未标定（UNCALIBRATED: true）
+project:
+  mode: "public_marketdata_recording_only"
+  live_trading_authorized: false
+  clock_source: "wall_clock_time_ns" # time.time_ns() 统一纳秒时间戳
+
+symbols:
+  - "SOL-USD-PERP"
+  - "BTC-USD-PERP"
+
+recording:
+  output_dir: "./data"
+  flush_interval_sec: 10.0
+  target_depth: 10
+
+venues:
+  binance_usdm:
+    enabled: true
+    role: "leader"
+    # 严禁使用已停用的 wss://fstream.binance.com/ws 旧基址
+    ws_public_base: "wss://fstream.binance.com/public"
+    ws_market_base: "wss://fstream.binance.com/market"
+    symbol_map:
+      SOL-USD-PERP: "solusdt"
+      BTC-USD-PERP: "btcusdt"
+
+  hyperliquid_official:
+    enabled: false
+    role: "leader_candidate"
+    ws_base: "wss://api.hyperliquid.xyz/ws"
+    # 仅允许官方永续币对，禁止接入 HIP-3 / Entropy
+    symbol_map:
+      SOL-USD-PERP: "SOL"
+      BTC-USD-PERP: "BTC"
+
+  fermi:
+    enabled: true
+    role: "public_feed_candidate_only"
+    audit_status: "INCONCLUSIVE"
+    http_base: "https://harness.fermi.exchange"
+    symbol_map:
+      SOL-USD-PERP: "SOL-PERP"
+      BTC-USD-PERP: "BTC-PERP"
+
+  bulk:
+    enabled: true
+    role: "public_feed_candidate_only"
+    audit_status: "INCONCLUSIVE"
+    rest_base: "https://mainnet-api1.bulk.trade/api/v1"
+    ws_base: "wss://mainnet-ws1.bulk.trade"
+    rest_poll_interval_sec: 2.0
+    symbol_map:
+      SOL-USD-PERP: "SOL-USD"
+      BTC-USD-PERP: "BTC-USD"
+
+strategy_placeholder:
+  UNCALIBRATED: true
+  initial_capital_usd: 3000.0
+  maker_fee_rate: -0.0001       # UNCALIBRATED 占位值
+  gamma: 0.25                   # UNCALIBRATED 占位值
+  kappa: 1.5                    # UNCALIBRATED 占位值
+  tau_lag_sec: 0.15             # UNCALIBRATED 占位值
+  tau_eff_sec: 30.0             # UNCALIBRATED 占位值
+  beta_obi: 0.0004              # UNCALIBRATED 占位值
+  beta_tfi: 0.0005              # UNCALIBRATED 占位值
+  beta_ret: 0.60                # UNCALIBRATED 占位值
+  quote_levels_per_side: 2      # 目标 2-3 档
