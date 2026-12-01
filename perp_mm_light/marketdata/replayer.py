@@ -11,7 +11,7 @@ def replay_parquet_stream(
     extra_delay_ns: int = 0,
 ) -> Iterator[dict]:
     """
-    无未来函数重放器（第 5.5 节）：
+    无未来函数重放器（v0.2 第 5.5 节）：
     - 严格按 local_recv_ts_ns 升序产出记录
     - 支持注入额外延迟 extra_delay_ns，决策时刻 t 仅可见 local_recv_ts_ns + extra_delay_ns <= t 的事件
     """

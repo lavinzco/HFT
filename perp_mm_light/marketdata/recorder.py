@@ -7,9 +7,8 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import statistics
 import time
-from typing import Any
+from typing import Any, Optional
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -46,10 +45,19 @@ class VenueStats:
     total_events: int = 0
     by_event_type: Counter[str] = field(default_factory=Counter)
     disconnect_count: int = 0
-    probe_failures: list[str] = field(default_factory=list)
+    probe_failures: Counter[str] = field(default_factory=Counter)
     gap_estimates_ms: list[float] = field(default_factory=list)
     latencies_ms: list[float] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    _seen_notes: set[str] = field(default_factory=set, repr=False)
+
+    def add_note_once(self, note: str, max_notes: int = 30) -> None:
+        if note not in self._seen_notes and len(self.notes) < max_notes:
+            self._seen_notes.add(note)
+            self.notes.append(note)
+
+    def record_failure(self, key: str) -> None:
+        self.probe_failures[key] += 1
 
     def latency_quantiles_ms(self) -> dict[str, Optional[float]]:
         if not self.latencies_ms:
@@ -65,11 +73,7 @@ class VenueStats:
 
 
 class AtomicParquetRecorder:
-    """
-    Tick 录制与运行报告生成器：
-    - 严禁依赖任何策略模块
-    - 采用临时文件 + os.replace 原子刷盘
-    """
+    """Tick 录制与运行报告生成器：零策略依赖，采用临时文件 + os.replace 原子刷盘。"""
 
     def __init__(self, output_dir: str | Path, flush_interval_sec: float = 10.0) -> None:
         self.output_dir = Path(output_dir)
@@ -94,8 +98,10 @@ class AtomicParquetRecorder:
         day_str = datetime.fromtimestamp(
             event.local_recv_ts_ns / 1e9, tz=timezone.utc
         ).strftime("%Y%m%d")
-        bucket = "book" if event.event_type.startswith("book") else (
-            "trade" if event.event_type == "trade" else "mark"
+        bucket = (
+            "book"
+            if event.event_type.startswith("book")
+            else ("trade" if event.event_type == "trade" else "mark")
         )
         async with self._lock:
             self._buffers[(event.venue, f"{day_str}/{bucket}")].append(event.to_flat_record())
@@ -108,9 +114,9 @@ class AtomicParquetRecorder:
 
         ts_suffix = time.time_ns()
         for (venue, prefix), rows in snapshot.items():
-            target_dir = self.output_dir / venue / prefix.split("/")[0]
+            day_part, bucket = prefix.split("/", 1)
+            target_dir = self.output_dir / venue / day_part
             target_dir.mkdir(parents=True, exist_ok=True)
-            bucket = prefix.split("/")[1]
             final_path = target_dir / f"{bucket}_{ts_suffix}.parquet"
             tmp_path = target_dir / f".tmp_{bucket}_{ts_suffix}.parquet"
 
@@ -138,7 +144,7 @@ class AtomicParquetRecorder:
                 "disconnect_count": st.disconnect_count,
                 "gap_estimates_ms": st.gap_estimates_ms,
                 "latency_ms": st.latency_quantiles_ms(),
-                "probe_failures": st.probe_failures,
+                "probe_failures": dict(st.probe_failures),
                 "notes": st.notes,
             }
         return {

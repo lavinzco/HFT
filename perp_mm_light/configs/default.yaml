@@ -2,7 +2,7 @@
 project:
   mode: "public_marketdata_recording_only"
   live_trading_authorized: false
-  clock_source: "wall_clock_time_ns" # time.time_ns() 统一纳秒时间戳
+  clock_source: "wall_clock_time_ns" # time.time_ns() UTC 墙钟纳秒
 
 symbols:
   - "SOL-USD-PERP"
@@ -34,13 +34,9 @@ venues:
       BTC-USD-PERP: "BTC"
 
   fermi:
-    enabled: true
-    role: "public_feed_candidate_only"
+    enabled: false
+    role: "disabled"
     audit_status: "INCONCLUSIVE"
-    http_base: "https://harness.fermi.exchange"
-    symbol_map:
-      SOL-USD-PERP: "SOL-PERP"
-      BTC-USD-PERP: "BTC-PERP"
 
   bulk:
     enabled: true
@@ -48,7 +44,9 @@ venues:
     audit_status: "INCONCLUSIVE"
     rest_base: "https://mainnet-api1.bulk.trade/api/v1"
     ws_base: "wss://mainnet-ws1.bulk.trade"
-    rest_poll_interval_sec: 2.0
+    l2_poll_interval_sec: 3.0
+    stats_poll_interval_sec: 10.0
+    nlevels: 10
     symbol_map:
       SOL-USD-PERP: "SOL-USD"
       BTC-USD-PERP: "BTC-USD"

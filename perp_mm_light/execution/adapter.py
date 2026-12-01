@@ -1,19 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal, Optional, Protocol
+from typing import Optional, Protocol
 
-
-@dataclass(frozen=True)
-class OrderIntent:
-    action: Literal["place", "replace", "cancel"]
-    client_order_id: str
-    symbol: str
-    side: Optional[Literal["buy", "sell"]] = None
-    px: Optional[float] = None
-    sz: Optional[float] = None
-    post_only: bool = True
-    reduce_only: bool = False
+from intent.types import OrderIntent
 
 
 class ExecutionAdapter(Protocol):

@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 from urllib.parse import urlparse
+
 import websockets
 
 from marketdata.recorder import VenueStats
@@ -17,7 +18,7 @@ def normalize_binance_aggressor(is_buyer_maker: bool) -> AggressorSide:
 
 
 def validate_binance_endpoint(url: str) -> None:
-    """A6 静态检查：拒绝已停用的旧 /ws 或 /stream 路径，强制使用 /public 或 /market。"""
+    """A6 静态检查：拒绝已停用的旧 /ws 或 /stream 路径及私有路径，强制使用 /public 或 /market。"""
     parsed = urlparse(url)
     if parsed.scheme != "wss" or parsed.netloc != "fstream.binance.com":
         raise ValueError(f"Unexpected Binance host: {url}")
@@ -128,7 +129,7 @@ class BinanceUsdmAdapter(VenueAdapter):
                     break
                 self.stats.disconnect_count += 1
                 last_disconnect_ns = time.time_ns()
-                self.stats.notes.append(f"WS reconnect ({url.split('?')[0]}): {type(exc).__name__}")
+                self.stats.record_failure(f"WS reconnect ({url.split('?')[0]}): {type(exc).__name__}")
                 await asyncio.sleep(1.0)
 
     async def run(self, on_event: EventCallback, stop_event: asyncio.Event) -> None:

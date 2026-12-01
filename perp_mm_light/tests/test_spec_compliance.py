@@ -1,18 +1,20 @@
 import asyncio
+import json
+from pathlib import Path
 import pytest
 
-from execution.adapter import OrderIntent, UnauthorizedExecutionStub
+from execution.adapter import UnauthorizedExecutionStub
+from intent.types import OrderIntent
+from marketdata.bus import TickBus
 from marketdata.recorder import AtomicParquetRecorder
 from marketdata.replayer import replay_parquet_stream
 from marketdata.schema import UnifiedTickEvent
 from strategy.interface import QuoteDecision, QuoteLevel
 from venues.binance_usdm import (
-    BinanceUsdmAdapter,
     normalize_binance_aggressor,
     validate_binance_endpoint,
 )
 from venues.bulk import BulkPublicAdapter
-from venues.fermi import FermiPublicAdapter
 from venues.hyperliquid import normalize_hl_aggressor
 
 
@@ -28,15 +30,13 @@ def test_a6_binance_rejects_legacy_ws_endpoints() -> None:
 
 
 def test_a8_aggressor_side_normalization() -> None:
-    # Binance: m=True -> buyer is maker -> aggressor is sell
     assert normalize_binance_aggressor(True) == "sell"
     assert normalize_binance_aggressor(False) == "buy"
-    # Hyperliquid: 'B' -> buy, 'A' -> sell
     assert normalize_hl_aggressor("B") == "buy"
     assert normalize_hl_aggressor("A") == "sell"
 
 
-def test_a3_schema_forbids_zero_exchange_ts() -> None:
+def test_a3_schema_forbids_zero_exchange_ts_and_fixture_exists() -> None:
     with pytest.raises(ValueError):
         UnifiedTickEvent(
             event_type="trade",
@@ -45,32 +45,43 @@ def test_a3_schema_forbids_zero_exchange_ts() -> None:
             exchange_ts_ns=0,
             local_recv_ts_ns=1_700_000_000_000_000_000,
         )
+    fixture = Path("marketdata/fixtures/sample_events.json")
+    assert fixture.exists()
+    data = json.loads(fixture.read_text(encoding="utf-8"))
+    assert len(data) >= 2
 
 
-def test_appendix_a_bulk_timestamp_units_and_null_aggressor() -> None:
+def test_appendix_a_bulk_rest_and_ws_parsing() -> None:
     rec = AtomicParquetRecorder("./tmp_test")
     adapter = BulkPublicAdapter({"SOL-USD-PERP": "SOL-USD"}, rec.stats_for("bulk"))
+
     l2_ev = adapter.parse_rest_l2(
         "SOL-USD-PERP",
-        {"timestamp": 1732981500000000000, "bids": [["70.691", "10"]], "asks": [["70.692", "12"]]},
+        {
+            "updateType": "snapshot",
+            "symbol": "SOL-USD",
+            "levels": [[{"px": 70.691, "sz": 10.0, "n": 2}], [{"px": 70.692, "sz": 12.0, "n": 1}]],
+            "timestamp": 1732981500000000000,
+        },
         local_recv_ts_ns=1732981500050000000,
     )
+    assert l2_ev.exchange_ts_ns == 1732981500000000000
+    assert l2_ev.bids[0].px == 70.691 and l2_ev.asks[0].px == 70.692
+
     stats_ev = adapter.parse_rest_stats(
         "SOL-USD-PERP",
         {"timestamp": 1732981500000, "markPrice": "70.6915", "fundingRate": "0.0000125"},
         local_recv_ts_ns=1732981500050000000,
     )
-    assert l2_ev.exchange_ts_ns == 1732981500000000000
     assert stats_ev.exchange_ts_ns == 1732981500000000000
 
-    fermi_adapter = FermiPublicAdapter({"SOL-USD-PERP": "SOL-PERP"}, rec.stats_for("fermi"))
-    fill_evs = fermi_adapter.parse_sse_payload(
-        "FillLogV3",
-        '{"market": "SOL-PERP", "price": "70.70", "size": "1.5"}',
+    ws_evs = adapter.parse_ws_message(
+        '{"type":"trades","topic":"trades.SOL-USD","data":[{"px":70.70,"sz":1.5,"timestamp":1732981500000}]}',
         local_recv_ts_ns=1732981500050000000,
     )
-    assert fill_evs[0].exchange_ts_ns is None
-    assert fill_evs[0].aggressor_side is None
+    assert len(ws_evs) == 1
+    assert ws_evs[0].exchange_ts_ns is None
+    assert ws_evs[0].aggressor_side is None
 
 
 def test_a10_a11_execution_blocked_and_quotes_cannot_cross() -> None:
@@ -89,11 +100,21 @@ def test_a10_a11_execution_blocked_and_quotes_cannot_cross() -> None:
         )
 
 
-def test_a4_replay_strictly_ordered_by_local_recv_ts(tmp_path) -> None:
+def test_a4_bus_recorder_and_replay_strictly_ordered(tmp_path) -> None:
     async def _run() -> None:
         rec = AtomicParquetRecorder(tmp_path, flush_interval_sec=60)
-        await rec.ingest(UnifiedTickEvent("trade", "binance_usdm", "SOL-USD-PERP", 100, 300, px=1.0, sz=1.0, aggressor_side="buy"))
-        await rec.ingest(UnifiedTickEvent("trade", "bulk", "SOL-USD-PERP", 200, 200, px=1.0, sz=1.0, aggressor_side=None))
+        bus = TickBus()
+        bus.subscribe(rec.ingest)
+        await bus.publish(
+            UnifiedTickEvent(
+                "trade", "binance_usdm", "SOL-USD-PERP", 100, 300, px=1.0, sz=1.0, aggressor_side="buy"
+            )
+        )
+        await bus.publish(
+            UnifiedTickEvent(
+                "trade", "bulk", "SOL-USD-PERP", 200, 200, px=1.0, sz=1.0, aggressor_side=None
+            )
+        )
         await rec.flush_all()
 
     asyncio.run(_run())
