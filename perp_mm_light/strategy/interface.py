@@ -32,7 +32,13 @@ class MarketRules:
 
 @dataclass(frozen=True)
 class QuoteConfig:
-    UNCALIBRATED: bool = True  # 未标定前严禁用于实盘或宣称可交易
+    """
+    禁止事项（v0.2 第 6.2 & 9 节）：
+    1. 所有默认参数均未标定（UNCALIBRATED=True），不得用于实盘或宣称可交易。
+    2. 目标支持买卖 2–3 档报价，不得退化为仅 L1 单档。
+    """
+
+    UNCALIBRATED: bool = True
     maker_fee_rate: float = 0.0
     gamma: float = 0.25
     kappa: float = 1.5
@@ -43,7 +49,8 @@ class QuoteConfig:
 
 @dataclass(frozen=True)
 class HysteresisState:
-    """死区状态必须外置，严禁写入模块全局变量或可变 self 状态。"""
+    """死区状态必须显式传入与返回，严禁写入模块全局变量或可变 self 状态。"""
+
     live_bid_prices: tuple[float, ...] = ()
     live_ask_prices: tuple[float, ...] = ()
 
@@ -64,15 +71,16 @@ class QuoteDecision:
     halt_reason: Optional[str] = None
 
     def __post_init__(self) -> None:
-        # 排雷规则 1：若双边均有报价，钳位后必须严格满足 best_bid < best_ask
         bids = [x.px for x in self.levels if x.side == "bid"]
         asks = [x.px for x in self.levels if x.side == "ask"]
         if bids and asks and max(bids) >= min(asks):
-            raise ValueError(f"Crossed quotes prohibited: best_bid={max(bids)} >= best_ask={min(asks)}")
+            raise ValueError(
+                f"Crossed quotes prohibited: best_bid={max(bids)} >= best_ask={min(asks)}"
+            )
 
 
 class PureQuoteEngine(Protocol):
-    """纯函数报价协议：确定性、无 I/O、无隐藏可变状态。"""
+    """纯函数报价协议：确定性、无 I/O、无隐藏可变状态；接口需支持单边暂停报价与 Markout 反馈扩展。"""
 
     def compute_quotes(
         self,
@@ -81,5 +89,4 @@ class PureQuoteEngine(Protocol):
         market_rules: MarketRules,
         quote_config: QuoteConfig,
         hysteresis_state: HysteresisState,
-    ) -> tuple[QuoteDecision, HysteresisState]:
-        ...
+    ) -> tuple[QuoteDecision, HysteresisState]: ...

@@ -1,0 +1,28 @@
+[
+  {
+    "event_type": "trade",
+    "venue": "binance_usdm",
+    "symbol": "SOL-USD-PERP",
+    "exchange_ts_ns": 1732981500100000000,
+    "local_recv_ts_ns": 1732981500132000000,
+    "raw_channel": "solusdt@aggTrade",
+    "px": 70.695,
+    "sz": 12.5,
+    "aggressor_side": "buy",
+    "trade_id": "987654321",
+    "is_aggregate": true,
+    "trade_ts_ns": 1732981500095000000
+  },
+  {
+    "event_type": "book_snapshot",
+    "venue": "bulk",
+    "symbol": "SOL-USD-PERP",
+    "exchange_ts_ns": 1732981500200000000,
+    "local_recv_ts_ns": 1732981500265000000,
+    "raw_channel": "rest:/l2book",
+    "bids": [{"px": 70.691, "sz": 10.0, "n_orders": 2}],
+    "asks": [{"px": 70.692, "sz": 12.0, "n_orders": 1}],
+    "depth": 1,
+    "is_snapshot": true
+  }
+]

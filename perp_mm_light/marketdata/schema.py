@@ -22,6 +22,7 @@ class UnifiedTickEvent:
     - exchange_ts_ns: 交易所事件时间（纳秒），缺失必须为 None，严禁填 0
     - local_recv_ts_ns: 本地接收时间（纳秒，time.time_ns()）
     """
+
     event_type: EventType
     venue: str
     symbol: str

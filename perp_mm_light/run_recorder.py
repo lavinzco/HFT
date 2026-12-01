@@ -5,10 +5,10 @@ from pathlib import Path
 import signal
 import yaml
 
+from marketdata.bus import TickBus
 from marketdata.recorder import AtomicParquetRecorder
 from venues.binance_usdm import BinanceUsdmAdapter
 from venues.bulk import BulkPublicAdapter
-from venues.fermi import FermiPublicAdapter
 
 
 async def main() -> None:
@@ -18,6 +18,9 @@ async def main() -> None:
         output_dir=rec_cfg["output_dir"],
         flush_interval_sec=rec_cfg["flush_interval_sec"],
     )
+
+    bus = TickBus()
+    bus.subscribe(recorder.ingest)
 
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -30,32 +33,27 @@ async def main() -> None:
     v_cfg = cfg["venues"]
     tasks = [asyncio.create_task(recorder.run_periodic_flush(stop_event))]
 
-    if v_cfg["binance_usdm"]["enabled"]:
+    if v_cfg.get("binance_usdm", {}).get("enabled"):
         bn = BinanceUsdmAdapter(
             symbol_map=v_cfg["binance_usdm"]["symbol_map"],
             stats=recorder.stats_for("binance_usdm"),
             ws_public_base=v_cfg["binance_usdm"]["ws_public_base"],
             ws_market_base=v_cfg["binance_usdm"]["ws_market_base"],
         )
-        tasks.append(asyncio.create_task(bn.run(recorder.ingest, stop_event)))
+        tasks.append(asyncio.create_task(bn.run(bus.publish, stop_event)))
 
-    if v_cfg["fermi"]["enabled"]:
-        fm = FermiPublicAdapter(
-            symbol_map=v_cfg["fermi"]["symbol_map"],
-            stats=recorder.stats_for("fermi"),
-            http_base=v_cfg["fermi"]["http_base"],
-        )
-        tasks.append(asyncio.create_task(fm.run(recorder.ingest, stop_event)))
-
-    if v_cfg["bulk"]["enabled"]:
+    if v_cfg.get("bulk", {}).get("enabled"):
+        b_cfg = v_cfg["bulk"]
         bk = BulkPublicAdapter(
-            symbol_map=v_cfg["bulk"]["symbol_map"],
+            symbol_map=b_cfg["symbol_map"],
             stats=recorder.stats_for("bulk"),
-            rest_base=v_cfg["bulk"]["rest_base"],
-            ws_base=v_cfg["bulk"]["ws_base"],
-            rest_poll_interval_sec=v_cfg["bulk"]["rest_poll_interval_sec"],
+            rest_base=b_cfg["rest_base"],
+            ws_base=b_cfg["ws_base"],
+            l2_poll_interval_sec=b_cfg.get("l2_poll_interval_sec", 3.0),
+            stats_poll_interval_sec=b_cfg.get("stats_poll_interval_sec", 10.0),
+            nlevels=b_cfg.get("nlevels", 10),
         )
-        tasks.append(asyncio.create_task(bk.run(recorder.ingest, stop_event)))
+        tasks.append(asyncio.create_task(bk.run(bus.publish, stop_event)))
 
     try:
         await stop_event.wait()
