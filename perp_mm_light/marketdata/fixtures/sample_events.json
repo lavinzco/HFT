@@ -16,12 +16,12 @@
   {
     "event_type": "book_snapshot",
     "venue": "bulk",
-    "symbol": "SOL-USD-PERP",
-    "exchange_ts_ns": 1732981500200000000,
-    "local_recv_ts_ns": 1732981500265000000,
-    "raw_channel": "rest:/l2book",
-    "bids": [{"px": 70.691, "sz": 10.0, "n_orders": 2}],
-    "asks": [{"px": 70.692, "sz": 12.0, "n_orders": 1}],
+    "symbol": "AAPL-USD-PERP",
+    "exchange_ts_ns": 1796124273600466669,
+    "local_recv_ts_ns": 1796124273650000000,
+    "raw_channel": "ws:l2snapshot.AAPL-USD",
+    "bids": [{"px": 225.10, "sz": 5.0, "n_orders": 1}],
+    "asks": [{"px": 225.20, "sz": 8.0, "n_orders": 2}],
     "depth": 1,
     "is_snapshot": true
   }

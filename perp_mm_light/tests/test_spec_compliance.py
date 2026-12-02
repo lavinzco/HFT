@@ -51,9 +51,13 @@ def test_a3_schema_forbids_zero_exchange_ts_and_fixture_exists() -> None:
     assert len(data) >= 2
 
 
-def test_appendix_a_bulk_rest_and_ws_parsing() -> None:
+def test_appendix_a_bulk_rest_and_nested_ws_parsing() -> None:
     rec = AtomicParquetRecorder("./tmp_test")
-    adapter = BulkPublicAdapter({"SOL-USD-PERP": "SOL-USD"}, rec.stats_for("bulk"))
+    adapter = BulkPublicAdapter(
+        {"AAPL-USD-PERP": "AAPL-USD", "SOL-USD-PERP": "SOL-USD"},
+        rec.stats_for("bulk"),
+        store_ws_book_raw_json=False,
+    )
 
     l2_ev = adapter.parse_rest_l2(
         "SOL-USD-PERP",
@@ -75,13 +79,58 @@ def test_appendix_a_bulk_rest_and_ws_parsing() -> None:
     )
     assert stats_ev.exchange_ts_ns == 1732981500000000000
 
-    ws_evs = adapter.parse_ws_message(
-        '{"type":"trades","topic":"trades.SOL-USD","data":[{"px":70.70,"sz":1.5,"timestamp":1732981500000}]}',
-        local_recv_ts_ns=1732981500050000000,
+    ws_book_evs = adapter.parse_ws_message(
+        json.dumps({
+            "type": "l2Delta",
+            "topic": "l2delta.AAPL-USD",
+            "data": {
+                "book": {
+                    "updateType": "delta",
+                    "symbol": "AAPL-USD",
+                    "levels": [[{"px": 225.10, "sz": 5.0}], [{"px": 225.20, "sz": 8.0}]],
+                    "timestamp": 1796124273600466669,
+                }
+            },
+        }),
+        local_recv_ts_ns=1796124273650000000,
     )
-    assert len(ws_evs) == 1
-    assert ws_evs[0].exchange_ts_ns is None
-    assert ws_evs[0].aggressor_side is None
+    assert len(ws_book_evs) == 1
+    assert ws_book_evs[0].event_type == "book_delta"
+    assert ws_book_evs[0].symbol == "AAPL-USD-PERP"
+    assert ws_book_evs[0].exchange_ts_ns == 1796124273600466669
+    assert ws_book_evs[0].depth == 1
+    assert ws_book_evs[0].bids[0].px == 225.10
+    assert ws_book_evs[0].raw_json is None
+
+    ws_tk_evs = adapter.parse_ws_message(
+        json.dumps({
+            "type": "ticker",
+            "topic": "ticker.AAPL-USD",
+            "data": {
+                "ticker": {
+                    "symbol": "AAPL-USD",
+                    "markPrice": "225.15",
+                    "fundingRate": "0.0000125",
+                    "openInterest": "12345.6",
+                    "timestamp": 1796124273600466669,
+                }
+            },
+        }),
+        local_recv_ts_ns=1796124273650000000,
+    )
+    assert len(ws_tk_evs) == 1
+    assert ws_tk_evs[0].mark_px == 225.15
+    assert ws_tk_evs[0].funding_rate == 0.0000125
+    assert ws_tk_evs[0].exchange_ts_ns == 1796124273600466669
+
+    ws_trade_evs = adapter.parse_ws_message(
+        '{"type":"trades","topic":"trades.AAPL-USD","data":[{"px":225.18,"sz":1.5,"time":1796124273672,"side":true}]}',
+        local_recv_ts_ns=1796124273700000000,
+    )
+    assert len(ws_trade_evs) == 1
+    assert ws_trade_evs[0].exchange_ts_ns == 1796124273672000000
+    assert ws_trade_evs[0].aggressor_side is None
+    assert ws_trade_evs[0].raw_json is not None
 
 
 def test_a10_a11_execution_blocked_and_quotes_cannot_cross() -> None:
