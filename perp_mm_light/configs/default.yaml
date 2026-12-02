@@ -44,9 +44,9 @@ venues:
     audit_status: "INCONCLUSIVE"
     rest_base: "https://mainnet-api1.bulk.trade/api/v1"
     ws_base: "wss://mainnet-ws1.bulk.trade"
-    l2_poll_interval_sec: 3.0
-    stats_poll_interval_sec: 10.0
+    l2_poll_interval_sec: 5.0
     nlevels: 10
+    store_ws_book_raw_json: false
     symbol_map:
       SOL-USD-PERP: "SOL-USD"
       BTC-USD-PERP: "BTC-USD"

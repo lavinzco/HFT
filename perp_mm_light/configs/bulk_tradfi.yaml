@@ -1,0 +1,31 @@
+# 警告：本配置仅用于 BULK TradFi 公开行情录制；不含任何密钥或实盘授权
+project:
+  mode: "public_marketdata_recording_only"
+  live_trading_authorized: false
+  clock_source: "wall_clock_time_ns"
+
+recording:
+  output_dir: "./data_tradfi"
+  flush_interval_sec: 10.0
+  target_depth: 10
+
+venues:
+  binance_usdm:
+    enabled: false
+
+  fermi:
+    enabled: false
+
+  bulk:
+    enabled: true
+    role: "public_feed_candidate_only"
+    audit_status: "INCONCLUSIVE"
+    rest_base: "https://mainnet-api1.bulk.trade/api/v1"
+    ws_base: "wss://mainnet-ws1.bulk.trade"
+    l2_poll_interval_sec: 5.0
+    nlevels: 10
+    store_ws_book_raw_json: false
+    # 请先运行 python3 scripts/screen_bulk_markets.py 核对主网准确符号名（建议挑 3-4 个）
+    symbol_map:
+      AAPL-USD-PERP: "AAPL-USD"
+      MU-USD-PERP: "MU-USD"

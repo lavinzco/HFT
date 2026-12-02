@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from pathlib import Path
 import signal
+import sys
 import yaml
 
 from marketdata.bus import TickBus
@@ -12,7 +13,8 @@ from venues.bulk import BulkPublicAdapter
 
 
 async def main() -> None:
-    cfg = yaml.safe_load(Path("configs/default.yaml").read_text(encoding="utf-8"))
+    cfg_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("configs/default.yaml")
+    cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
     rec_cfg = cfg["recording"]
     recorder = AtomicParquetRecorder(
         output_dir=rec_cfg["output_dir"],
@@ -34,11 +36,12 @@ async def main() -> None:
     tasks = [asyncio.create_task(recorder.run_periodic_flush(stop_event))]
 
     if v_cfg.get("binance_usdm", {}).get("enabled"):
+        bn_cfg = v_cfg["binance_usdm"]
         bn = BinanceUsdmAdapter(
-            symbol_map=v_cfg["binance_usdm"]["symbol_map"],
+            symbol_map=bn_cfg["symbol_map"],
             stats=recorder.stats_for("binance_usdm"),
-            ws_public_base=v_cfg["binance_usdm"]["ws_public_base"],
-            ws_market_base=v_cfg["binance_usdm"]["ws_market_base"],
+            ws_public_base=bn_cfg["ws_public_base"],
+            ws_market_base=bn_cfg["ws_market_base"],
         )
         tasks.append(asyncio.create_task(bn.run(bus.publish, stop_event)))
 
@@ -49,12 +52,16 @@ async def main() -> None:
             stats=recorder.stats_for("bulk"),
             rest_base=b_cfg["rest_base"],
             ws_base=b_cfg["ws_base"],
-            l2_poll_interval_sec=b_cfg.get("l2_poll_interval_sec", 3.0),
-            stats_poll_interval_sec=b_cfg.get("stats_poll_interval_sec", 10.0),
+            l2_poll_interval_sec=b_cfg.get("l2_poll_interval_sec", 5.0),
             nlevels=b_cfg.get("nlevels", 10),
+            store_ws_book_raw_json=b_cfg.get("store_ws_book_raw_json", False),
         )
         tasks.append(asyncio.create_task(bk.run(bus.publish, stop_event)))
 
+    if len(tasks) == 1:
+        raise RuntimeError(f"No venues enabled in config: {cfg_path}")
+
+    print(f"Started recording with {cfg_path} -> {rec_cfg['output_dir']}", flush=True)
     try:
         await stop_event.wait()
     except KeyboardInterrupt:
