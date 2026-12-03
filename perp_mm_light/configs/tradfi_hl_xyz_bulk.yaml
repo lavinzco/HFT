@@ -1,0 +1,46 @@
+# 警告：仅公开行情录制，不含私钥或实盘授权；BULK 审计状态仍为 INCONCLUSIVE
+project:
+  mode: "public_marketdata_recording_only"
+  live_trading_authorized: false
+  clock_source: "wall_clock_time_ns"
+
+recording:
+  output_dir: "./data_tradfi_dual"
+  flush_interval_sec: 10.0
+  target_depth: 10
+
+venues:
+  binance_usdm:
+    enabled: false
+
+  hyperliquid_hip3_xyz:
+    enabled: true
+    role: "leader_candidate"
+    dex: "xyz"
+    venue_name: "hyperliquid_hip3_xyz"
+    ws_base: "wss://api.hyperliquid.xyz/ws"
+    subscribe_l2_book: false   # 先用逐块 bbo 测最小延迟；如需多档 OBI 再改 true
+    max_l2_levels: 10
+    heartbeat_sec: 25.0
+    symbol_map:
+      MU-USD-PERP: "xyz:MU"
+      SNDK-USD-PERP: "xyz:SNDK"
+      TSLA-USD-PERP: "xyz:TSLA"
+      AAPL-USD-PERP: "xyz:AAPL"
+      US500-USD-PERP: "xyz:SP500"
+
+  bulk:
+    enabled: true
+    role: "public_feed_candidate_only"
+    audit_status: "INCONCLUSIVE"
+    rest_base: "https://mainnet-api1.bulk.trade/api/v1"
+    ws_base: "wss://mainnet-ws1.bulk.trade"
+    l2_poll_interval_sec: 5.0
+    nlevels: 10
+    store_ws_book_raw_json: false
+    symbol_map:
+      MU-USD-PERP: "MU-USD"
+      SNDK-USD-PERP: "SNDK-USD"
+      TSLA-USD-PERP: "TSLA-USD"
+      AAPL-USD-PERP: "AAPL-USD"
+      US500-USD-PERP: "US500-USD"
