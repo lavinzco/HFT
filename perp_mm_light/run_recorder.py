@@ -10,6 +10,7 @@ from marketdata.bus import TickBus
 from marketdata.recorder import AtomicParquetRecorder
 from venues.binance_usdm import BinanceUsdmAdapter
 from venues.bulk import BulkPublicAdapter
+from venues.hyperliquid_hip3 import HyperliquidHip3Adapter
 
 
 async def main() -> None:
@@ -57,6 +58,22 @@ async def main() -> None:
             store_ws_book_raw_json=b_cfg.get("store_ws_book_raw_json", False),
         )
         tasks.append(asyncio.create_task(bk.run(bus.publish, stop_event)))
+
+    if v_cfg.get("hyperliquid_hip3_xyz", {}).get("enabled"):
+        hl_cfg = v_cfg["hyperliquid_hip3_xyz"]
+        dex = hl_cfg.get("dex", "xyz")
+        venue_name = hl_cfg.get("venue_name", f"hyperliquid_hip3_{dex}")
+        hl = HyperliquidHip3Adapter(
+            symbol_map=hl_cfg["symbol_map"],
+            stats=recorder.stats_for(venue_name),
+            dex=dex,
+            venue_name=venue_name,
+            ws_base=hl_cfg.get("ws_base", "wss://api.hyperliquid.xyz/ws"),
+            subscribe_l2_book=hl_cfg.get("subscribe_l2_book", False),
+            max_l2_levels=hl_cfg.get("max_l2_levels", 10),
+            heartbeat_sec=hl_cfg.get("heartbeat_sec", 25.0),
+        )
+        tasks.append(asyncio.create_task(hl.run(bus.publish, stop_event)))
 
     if len(tasks) == 1:
         raise RuntimeError(f"No venues enabled in config: {cfg_path}")
